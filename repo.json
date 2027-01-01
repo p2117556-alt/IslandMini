@@ -1,0 +1,30 @@
+{
+  "name": "Island Mini",
+  "description": "Compact Live Activities for iPhone in portrait.",
+  "packages": [
+    {
+      "id": "io.github.p2117556-alt.islandmini",
+      "name": "Island Mini",
+      "version": "0.1.0",
+      "author": "Island Mini",
+      "description": "Experimental. Narrows the compact Dynamic Island when an active pill is recognized. No change to the physical cutout.",
+      "section": "Status Bar",
+      "prefs": [
+        {
+          "kind": "slider",
+          "key": "width",
+          "title": "Width (%)",
+          "min": 92,
+          "max": 100,
+          "step": 1,
+          "default": 96
+        },
+        {
+          "kind": "note",
+          "title": "100 restores native width. Portrait only. The idle camera area stays unchanged. Allow a few seconds to refresh."
+        }
+      ],
+      "script": "// Cosmetic width adjustment only. Never change constraints or create a new view.\nlet enabled=true, owned=null, last='', scans=0;\nconst identity=[1,0,0,1,0,0];\nfunction same(t,s) {\n  return Array.isArray(t)&&t.length===6&&t.every((v,i)=>Math.abs(v-(i===0?s:identity[i]))<0.0001);\n}\nfunction report(msg) { if(last!==msg){last=msg;log('Island Mini: '+msg);} }\nfunction restore() {\n  const state=owned; owned=null;\n  if(state && same(state.view.transform(),state.scale)) state.view.setTransform_(identity);\n}\nfunction matches(v,w) {\n  if(!v.window()||v.isHidden()||v.alpha()<0.95) return false;\n  const b=v.bounds(), win=w.bounds();\n  if(!b||!win||win[2]>=win[3]||win[2]<320||win[2]>470) return false;\n  if(!(b[2]>=145&&b[2]<=win[2]-22&&b[3]>=32&&b[3]<=48)) return false;\n  const r=v.convertRect_toView_(b,w);\n  return r&&r[1]>=0&&r[1]<=35&&Math.abs(r[0]+r[2]/2-win[2]/2)<3;\n}\nfunction findPill() {\n  const candidates=[];\n  for(const win of views('UIWindow')) {\n    if(win.isHidden()||win.alpha()<0.95) continue;\n    const wn=String(win.class());\n    if(!/Aperture|DynamicIsland|StatusBar/i.test(wn)) continue;\n    const queue=win.subviews().slice(0,32);\n    for(let i=0;i<queue.length&&i<64;i++){\n      const v=queue[i];\n      if(v.isHidden()) continue;\n      const name=String(v.class());\n      if(/Aperture|DynamicIsland/i.test(name)&&!/Sensor|Privacy|Indicator|Camera|Debug|HitTest/i.test(name)&&matches(v,win)){\n        if(same(v.transform(),1)) candidates.push(v);\n        continue;\n      }\n      if(queue.length<64) queue.push(...v.subviews().slice(0,64-queue.length));\n    }\n  }\n  return candidates.length===1?candidates[0]:null;\n}\nfunction refresh(force) {\n  try {\n    const raw=Number(pref('width'));\n    const target=Number.isFinite(raw)&&raw>0?Math.max(.92,Math.min(1,raw/100)):.96;\n    if(!enabled||target===1){restore();return;}\n    if(owned){\n      const v=owned.view,w=v.window();\n      if(!same(v.transform(),owned.scale)){owned=null;return;}\n      if(!w||!matches(v,w)){restore();return;}\n      if(owned.scale===target)return;\n      restore();\n    }\n    if(!force&&++scans%3!==0)return;\n    const v=findPill();\n    if(!v){report('Waiting for one compatible compact Live Activity');return;}\n    owned={view:v,scale:target};\n    v.setTransform_([target,0,0,1,0,0]);\n    report('Width '+Math.round(target*100)+'%');\n  }catch(e){try{restore();}catch(_){} enabled=false;report('Stopped after an unsupported view operation');}\n}\nonSwitch(on=>{enabled=!!on;refresh(true);});\nonPrefs(()=>refresh(true));\nevery(2,()=>{if(enabled)refresh(false);});\nrefresh(true);\n"
+    }
+  ]
+}
